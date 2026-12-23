@@ -414,6 +414,82 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/sessions/disconnect:
+    post:
+      summary: Close the open sockets of one or more sessions
+      description: |
+        Closes every socket of the authenticated tenant whose token carries one of the given ids in
+        the `sid` or in the `ses` claim. The client receives a `session_closed` event first. For
+        block_seconds, new handshakes with a token of those sessions are refused with
+        `session_closed`. Safe to repeat. Requires Ermes core >= 0.4.0.
+      tags: [Producer]
+      security:
+        - ProducerBasic: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_key, session_ids]
+              properties:
+                tenant_key:
+                  type: string
+                  maxLength: 100
+                  description: Logical tenant identifier. Must match authenticated tenant.
+                application_id:
+                  type: string
+                  maxLength: 100
+                session_ids:
+                  type: array
+                  items: { type: string, minLength: 1, maxLength: 255 }
+                  minItems: 1
+                  maxItems: 200
+                block_seconds:
+                  type: integer
+                  minimum: 60
+                  maximum: 2592000
+                  default: 86400
+            example:
+              tenant_key: contracts-app
+              application_id: contracts-backoffice
+              session_ids: ['b1f6c1d2e3a44f5e9a7b8c9d0e1f2a3b']
+              block_seconds: 86400
+      responses:
+        '202':
+          description: Sessions blocked, open sockets being closed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accepted: { type: integer, description: 'Distinct session ids taken in charge, not sockets closed.' }
+        '400':
+          description: Invalid payload.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing or invalid Basic credentials.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '403':
+          description: tenant_key does not match the authenticated tenant.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429':
+          description: Rate limit exceeded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '502':
+          description: Redis did not accept the block, nothing was closed. Retry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /api/v1/notifications:
     get:
       summary: List notifications (paginated)

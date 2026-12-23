@@ -3,6 +3,20 @@
 Tutte le modifiche rilevanti di `ottimis/ermes-php-sdk`.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il versionamento è [SemVer](https://semver.org/lang/it/).
 
+## [1.4.0] - 2026-12-23
+
+Solo aggiunte: nessuna firma esistente cambia.
+
+### Added
+- **`disconnectSessions()`** (POST /api/v1/sessions/disconnect, Ermes >= 0.4.0): chiude i socket
+  aperti delle sessioni indicate e, per `block_seconds`, rifiuta i nuovi handshake con i loro
+  token. Un id vale contro i claim `sid` e `ses`, quelli che si firmano con `extraClaims`. Senza,
+  un socket aperto continuava a ricevere avvisi fino alla scadenza del token anche dopo il logout.
+  Con un core precedente, che non conosce la rotta, la risposta e' `success: false` con
+  `core_status` 401 (`missing_authorization`), senza eccezioni.
+- **`NotificationClient::MAX_SESSION_IDS`** (200), pubblica: chi ne chiude di piu' divide la lista
+  con `array_chunk()`.
+
 ## [1.3.5] - 2026-09-17
 
 Una sola riga di `composer.json`. Nessuna modifica al codice.

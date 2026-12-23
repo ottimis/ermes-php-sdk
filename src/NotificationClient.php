@@ -33,6 +33,13 @@ class NotificationClient
     /** Nome evento riservato alle notifiche persistite: i live event non possono usarlo. */
     private const RESERVED_EVENT_NAME = 'notification.new';
 
+    /** Id di sessione accettati dal core in una chiamata di disconnectSessions(). */
+    public const MAX_SESSION_IDS = 200;
+
+    /** Limiti del core sulla durata del blocco, in secondi: da un minuto a 30 giorni. */
+    private const MIN_BLOCK_SECONDS = 60;
+    private const MAX_BLOCK_SECONDS = 2592000;
+
     private const MAX_RECIPIENTS = 500;
     private const MAX_LIVE_EVENTS = 100;
 
@@ -442,6 +449,53 @@ class NotificationClient
         );
 
         return $this->respond($res, [200]);
+    }
+
+    /**
+     * Chiude i socket aperti di una o piu' sessioni (POST /api/v1/sessions/disconnect).
+     * Richiede Ermes >= 0.4.0: un core precedente risponde 401, cioe' `success` false.
+     *
+     * Un id vale contro i claim `sid` e `ses` del token utente (vedi `extraClaims` di
+     * createUserToken()). Il client riceve l'evento `session_closed` e poi la chiusura; per
+     * `$blockSeconds` un nuovo handshake con un token di quelle sessioni e' rifiutato.
+     * Ripetere la chiamata e' sicuro.
+     *
+     * @param string[]                                          $sessionIds   1-MAX_SESSION_IDS id
+     * @param int|null                                          $blockSeconds 60-2592000; null usa il default del core (24 ore).
+     *                                                                        Deve coprire la vita residua dei token gia' emessi.
+     * @param array{timeout_ms?: int, connect_timeout_ms?: int} $opts
+     *
+     * @return ErmesResult
+     *         body: ['accepted' => int], gli id distinti presi in carico
+     *
+     * @throws \InvalidArgumentException se gli argomenti non rispettano i vincoli del core
+     */
+    public function disconnectSessions(array $sessionIds, ?int $blockSeconds = null, array $opts = []): array
+    {
+        $sessionIds = array_values($sessionIds);
+        $this->assertValidSessionIds($sessionIds, $blockSeconds);
+
+        if (!$this->config->enabled) {
+            return $this->skipped();
+        }
+
+        $payload = [
+            'tenant_key'     => $this->config->tenantKey,
+            'application_id' => $this->config->applicationId,
+            'session_ids'    => $sessionIds,
+        ];
+        if ($blockSeconds !== null) {
+            $payload['block_seconds'] = $blockSeconds;
+        }
+
+        $res = $this->http->post(
+            $this->config->coreUrl . '/api/v1/sessions/disconnect',
+            $payload,
+            $this->producerHeaders(),
+            $opts
+        );
+
+        return $this->respond($res, [202]);
     }
 
     /**
@@ -888,6 +942,28 @@ class NotificationClient
                     "Ermes SDK: events[{$i}].severity must be one of " . implode(', ', self::SEVERITIES) . '.'
                 );
             }
+        }
+    }
+
+    /**
+     * @param array<int, mixed> $sessionIds
+     */
+    private function assertValidSessionIds(array $sessionIds, ?int $blockSeconds): void
+    {
+        $count = count($sessionIds);
+        if ($count < 1 || $count > self::MAX_SESSION_IDS) {
+            throw new \InvalidArgumentException(
+                'Ermes SDK: session_ids accepts between 1 and ' . self::MAX_SESSION_IDS . " ids, got {$count}."
+            );
+        }
+        foreach ($sessionIds as $i => $id) {
+            $this->assertNonEmptyString(["session_ids[{$i}]" => $id], "session_ids[{$i}]", 255);
+        }
+        if ($blockSeconds !== null && ($blockSeconds < self::MIN_BLOCK_SECONDS || $blockSeconds > self::MAX_BLOCK_SECONDS)) {
+            throw new \InvalidArgumentException(
+                'Ermes SDK: block_seconds must be between ' . self::MIN_BLOCK_SECONDS . ' and '
+                . self::MAX_BLOCK_SECONDS . ", got {$blockSeconds}."
+            );
         }
     }
 

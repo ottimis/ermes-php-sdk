@@ -7,7 +7,7 @@ inbox proxy, user token generation, and JWKS exposure.
 
 - PHP 8.2+
 - ext-curl, ext-openssl, ext-json, ext-mbstring
-- Ermes core 0.2.0+ for `sendLiveEvents()` and `getPresence()`
+- Ermes core 0.2.0+ for `sendLiveEvents()` and `getPresence()`, 0.4.0+ for `disconnectSessions()`
 - `firebase/php-jwt` `^6.0 || ^7.0`. Both are accepted so the SDK can live next to
   `ottimis/phplibs:^8`, but **prefer `^7.0`**: every release below 7.0.0 is covered by
   [CVE-2025-45769](https://github.com/advisories/GHSA-2x45-7fc3-mxwq) (low severity, weak encryption),
@@ -204,6 +204,35 @@ $result = $client->getPresence();
 Use it to decide whether sending live events is worth it at all: nobody connected, nothing to deliver.
 The `focus` payload is opaque to the platform — it is whatever your own client emitted with the `focus`
 socket event.
+
+---
+
+## Closing sessions
+
+Requires Ermes core >= 0.4.0. A user token is verified once, at the handshake: after a logout the open
+socket would keep receiving events until the token expires. Sign the session id into the token, then
+close it by id:
+
+```php
+$token = $client->createUserToken('user_42', extraClaims: ['sid' => $sessionId]);
+
+$result = $client->disconnectSessions([$sessionId]);
+// $result['body'] — ['accepted' => 1]
+
+// more than 200 ids: one call per chunk
+foreach (array_chunk($sessionIds, NotificationClient::MAX_SESSION_IDS) as $chunk) {
+    $client->disconnectSessions($chunk);
+}
+```
+
+An id is matched against both the `sid` and the `ses` claim, within your own tenant only. The client
+receives a `session_closed` event, then the socket is closed. For `block_seconds` (second argument,
+60–2592000, default 24 hours) a new handshake with a token of that session is refused with
+`session_closed`: make it cover the remaining life of the tokens you already issued.
+
+`accepted` counts the distinct ids, not the sockets: closing a session nobody is connected with is not
+an error. An older core does not know the route and answers `401` (`missing_authorization`), so
+`$result['success']` is `false` and nothing is raised.
 
 ---
 
