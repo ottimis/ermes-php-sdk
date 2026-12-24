@@ -3,6 +3,18 @@
 Tutte le modifiche rilevanti di `ottimis/ermes-php-sdk`.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il versionamento è [SemVer](https://semver.org/lang/it/).
 
+## [1.5.0] - 2026-12-24
+
+Solo aggiunte: nessuna firma esistente cambia. Chi non chiama il metodo nuovo non cambia niente.
+
+### Added
+- **`purgeNotifications()`** (POST /api/v1/notifications/purge, Ermes >= 0.4.1): cancella per sempre le
+  notifiche del proprio tenant piu' vecchie dei giorni indicati (minimo 30) e gli eventi mai consegnati.
+  E' per il cron di un'applicazione che ha una scadenza sui dati: `more` dice se ne restano. Il core
+  lavora fino a 20 secondi per chiamata, quindi senza `timeout_ms` il metodo ne aspetta 30 invece del
+  timeout della config. Con un core precedente, che non conosce la rotta, la risposta e'
+  `success: false` con `core_status` 401 (`missing_authorization`), senza eccezioni.
+
 ## [1.4.0] - 2026-12-23
 
 Solo aggiunte: nessuna firma esistente cambia.

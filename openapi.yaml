@@ -490,6 +490,71 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /api/v1/notifications/purge:
+    post:
+      summary: Delete the old notifications of the tenant
+      description: |
+        Deletes for good the notifications of the authenticated tenant older than older_than_days, read
+        and archived ones included, with the queued events they came from, and the events that could never
+        be delivered. One call works for about 20 seconds at most: `more` tells whether something is left.
+        Safe to repeat. Requires Ermes core >= 0.4.1.
+      tags: [Producer]
+      security:
+        - ProducerBasic: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_key, older_than_days]
+              properties:
+                tenant_key:
+                  type: string
+                  maxLength: 100
+                  description: Logical tenant identifier. Must match authenticated tenant.
+                application_id:
+                  type: string
+                  maxLength: 100
+                older_than_days:
+                  type: integer
+                  minimum: 30
+            example:
+              tenant_key: contracts-app
+              application_id: contracts-backoffice
+              older_than_days: 90
+      responses:
+        '200':
+          description: Purge done, completely or in part.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notifications: { type: integer, description: 'Notifications deleted by this call.' }
+                  events: { type: integer, description: 'Queued events deleted by this call.' }
+                  more: { type: boolean, description: 'Something is left to delete: call again.' }
+        '400':
+          description: Invalid payload, older_than_days below 30 included.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing or invalid Basic credentials.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '403':
+          description: tenant_key does not match the authenticated tenant.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429':
+          description: Rate limit exceeded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /api/v1/notifications:
     get:
       summary: List notifications (paginated)

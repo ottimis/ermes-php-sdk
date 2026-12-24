@@ -7,7 +7,8 @@ inbox proxy, user token generation, and JWKS exposure.
 
 - PHP 8.2+
 - ext-curl, ext-openssl, ext-json, ext-mbstring
-- Ermes core 0.2.0+ for `sendLiveEvents()` and `getPresence()`, 0.4.0+ for `disconnectSessions()`
+- Ermes core 0.2.0+ for `sendLiveEvents()` and `getPresence()`, 0.4.0+ for `disconnectSessions()`,
+  0.4.1+ for `purgeNotifications()`
 - `firebase/php-jwt` `^6.0 || ^7.0`. Both are accepted so the SDK can live next to
   `ottimis/phplibs:^8`, but **prefer `^7.0`**: every release below 7.0.0 is covered by
   [CVE-2025-45769](https://github.com/advisories/GHSA-2x45-7fc3-mxwq) (low severity, weak encryption),
@@ -233,6 +234,31 @@ receives a `session_closed` event, then the socket is closed. For `block_seconds
 `accepted` counts the distinct ids, not the sockets: closing a session nobody is connected with is not
 an error. An older core does not know the route and answers `401` (`missing_authorization`), so
 `$result['success']` is `false` and nothing is raised.
+
+---
+
+## Deleting old notifications
+
+Requires Ermes core >= 0.4.1. Nothing expires unless you ask for it. If your application has a retention
+period, call this from your own cron:
+
+```php
+$result = $client->purgeNotifications(90);
+// $result['body'] — ['notifications' => 1840, 'events' => 1843, 'more' => false]
+```
+
+It deletes for good, within your own tenant only, the notifications created more than 90 days ago —
+read and archived ones included — with the queued events they came from, and the events that could never
+be delivered. The minimum is 30 days: below it an `\InvalidArgumentException` is thrown, and the core
+would answer `400`.
+
+One call does a bounded amount of work, up to about 20 seconds, so without `timeout_ms` this method waits
+30 seconds instead of the config timeout. When `more` is `true` there is more to delete: call it again, now
+or at the next run. Repeating it is safe.
+
+After a purge, `syncNotifications()` with a cursor older than the last deleted notification gets `410`
+(`cursor_too_old`, with `purged_up_to`): reload from the list. An older core does not know the route and
+answers `401` (`missing_authorization`), so `$result['success']` is `false` and nothing is raised.
 
 ---
 

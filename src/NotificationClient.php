@@ -40,6 +40,12 @@ class NotificationClient
     private const MIN_BLOCK_SECONDS = 60;
     private const MAX_BLOCK_SECONDS = 2592000;
 
+    /** Eta' minima accettata dal core in purgeNotifications(), in giorni. */
+    private const MIN_PURGE_DAYS = 30;
+
+    /** Il core lavora fino a 20 secondi per chiamata: il timeout della config, pensato per il resto, e' piu' corto. */
+    private const PURGE_TIMEOUT_MS = 30000;
+
     private const MAX_RECIPIENTS = 500;
     private const MAX_LIVE_EVENTS = 100;
 
@@ -496,6 +502,48 @@ class NotificationClient
         );
 
         return $this->respond($res, [202]);
+    }
+
+    /**
+     * Cancella per sempre le notifiche del proprio tenant piu' vecchie di `$olderThanDays` giorni
+     * (POST /api/v1/notifications/purge), lette e archiviate comprese, con gli eventi da cui sono nate e
+     * quelli mai consegnati. Richiede Ermes >= 0.4.1: un core precedente risponde 401, cioe' `success` false.
+     *
+     * Pensata per un cron: una chiamata toglie una parte dell'arretrato, e finche' `more` e' true si
+     * ripete, subito o al giro dopo. Ripetere la chiamata e' sicuro.
+     *
+     * @param int                                               $olderThanDays almeno 30, dalla creazione
+     * @param array{timeout_ms?: int, connect_timeout_ms?: int} $opts          senza `timeout_ms` valgono 30 secondi
+     *
+     * @return ErmesResult
+     *         body: ['notifications' => int, 'events' => int, 'more' => bool]
+     *
+     * @throws \InvalidArgumentException se `$olderThanDays` e' sotto il minimo del core
+     */
+    public function purgeNotifications(int $olderThanDays, array $opts = []): array
+    {
+        if ($olderThanDays < self::MIN_PURGE_DAYS) {
+            throw new \InvalidArgumentException(
+                'Ermes SDK: older_than_days must be at least ' . self::MIN_PURGE_DAYS . ", got {$olderThanDays}."
+            );
+        }
+
+        if (!$this->config->enabled) {
+            return $this->skipped();
+        }
+
+        $res = $this->http->post(
+            $this->config->coreUrl . '/api/v1/notifications/purge',
+            [
+                'tenant_key'      => $this->config->tenantKey,
+                'application_id'  => $this->config->applicationId,
+                'older_than_days' => $olderThanDays,
+            ],
+            $this->producerHeaders(),
+            $opts + ['timeout_ms' => self::PURGE_TIMEOUT_MS]
+        );
+
+        return $this->respond($res, [200]);
     }
 
     /**

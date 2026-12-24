@@ -1,5 +1,5 @@
 {
-    "version" : "1.4.0",
+    "version" : "1.5.0",
     "name": "ottimis/ermes-php-sdk",
     "description": "PHP SDK for Ermes notification platform",
     "type": "library",
